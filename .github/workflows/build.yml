@@ -71,19 +71,15 @@ jobs:
         PATCH_FILE=$(find susfs_src -name "*4.9*.patch" | head -n 1)
         patch -p1 < "$PATCH_FILE" || true
         rm -rf susfs_src
-        # Timpa fs/susfs.c & header dengan SUSFS 2.4.0 terbaru dari simonpunk
-        REPO_URL="https://gitlab.com/simonpunk/susfs4ksu.git"
-        for BR in $(git ls-remote --heads "$REPO_URL" | awk '{print $2}' | sed 's|refs/heads/||' | tac); do
-          git clone --depth=1 -b "$BR" "$REPO_URL" susfs_240 && \
-          if grep -rq "susfs_parse_priority_app_strings" susfs_240/; then
-            echo "Found SUSFS 2.4.0 on branch: $BR"
-            find susfs_240 -name "susfs.c" -exec cp -f {} fs/susfs.c \;
-            find susfs_240 -name "susfs*.h" -exec cp -f {} include/linux/ \;
-            rm -rf susfs_240
-            break
-          fi
-          rm -rf susfs_240
-        done       
+        
+        # Timpa fs/susfs.c & header dengan versi yang cocok dengan BakaSU
+        HOST="https://github.com"
+        git clone --depth=1 "${HOST}/Baka-SU/susfs4ksu.git" susfs_240 || \
+        git clone --depth=1 "${HOST}/rrr333nnn333/susfs4ksu.git" susfs_240 || \
+        git clone --depth=1 "https://gitlab.com/simonpunk/susfs4ksu.git" -b gki-android16-6.12 susfs_240
+        find susfs_240 -name "susfs.c" -exec cp -f {} fs/susfs.c \;
+        find susfs_240 -name "susfs*.h" -exec cp -f {} include/linux/ \;
+        rm -rf susfs_240
 
         # 3. Perbaiki 5 bagian patch yang meleset nomor barisnya secara otomatis
         python3 - << 'PYEOF'

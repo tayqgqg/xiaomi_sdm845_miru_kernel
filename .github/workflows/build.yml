@@ -130,7 +130,7 @@ jobs:
         # 4. Pastikan simbol write_op diekspor dan lewati check .mk BakaSU yang terlalu ketat
         sed -i 's/static ssize_t write_op(/ssize_t write_op(/g; s/static const struct file_operations sel_write_op_ops/EXPORT_SYMBOL_GPL(write_op);\nstatic const struct file_operations sel_write_op_ops/g' security/selinux/selinuxfs.c
         sed -i 's/\$(error/\$(warning/g' KernelSU/kernel/tools/*.mk
-        echo "CFLAGS_susfs.o += -Wno-error" >> fs/Makefile
+        echo "CFLAGS_susfs.o += -Wno-error -DCONFIG_KSU_SUSFS=1 -DCONFIG_KSU_SUSFS_SUS_PATH=1 -DCONFIG_KSU_SUSFS_SUS_MOUNT=1 -DCONFIG_KSU_SUSFS_SUS_KSTAT=1 -DCONFIG_KSU_SUSFS_TRY_UMOUNT=1 -DCONFIG_KSU_SUSFS_SPOOF_UNAME=1 -DCONFIG_KSU_SUSFS_ENABLE_LOG=1 -DCONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=1 -DCONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=1 -DCONFIG_KSU_SUSFS_OPEN_REDIRECT=1 -DCONFIG_KSU_SUSFS_SUS_MAP=1 -DCONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=1" >> fs/Makefile
         sed -i '/susfs.o/d' fs/Makefile && echo "obj-y += susfs.o" >> fs/Makefile
         grep -q "config KSU_SUSFS" fs/Kconfig || printf "\nconfig KSU_SUSFS\n\tbool \"SUSFS\"\n\tdefault y\n" >> fs/Kconfig
         echo "ccflags-y += -Wno-incompatible-pointer-types" >> KernelSU/kernel/Kbuild

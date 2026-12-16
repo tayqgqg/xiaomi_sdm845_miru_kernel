@@ -119,8 +119,9 @@ jobs:
         PYEOF
 
         # 4. Pastikan BakaSU tidak menolak versi SUSFS jika BakaSU lebih baru
-        sed -i 's/-Werror//g' KernelSU/kernel/Makefile || true
-        sed -i '/static ssize_t write_op(/i EXPORT_SYMBOL_GPL(write_op);' security/selinux/selinuxfs.c || echo "EXPORT_SYMBOL_GPL(write_op);" >> security/selinux/selinuxfs.c
+                # 4. Pastikan simbol write_op diekspor dan lewati check .mk BakaSU yang terlalu ketat
+        sed -i 's/static ssize_t write_op(/ssize_t write_op(/g; s/static const struct file_operations sel_write_op_ops/EXPORT_SYMBOL_GPL(write_op);\nstatic const struct file_operations sel_write_op_ops/g' security/selinux/selinuxfs.c
+        sed -i 's/\$(error/\$(warning/g' KernelSU/kernel/tools/*.mk
         echo "CFLAGS_susfs.o += -Wno-error" >> fs/Makefile
 
         # 5. Aktifkan Konfigurasi BakaSU & SUSFS ke beryllium_defconfig

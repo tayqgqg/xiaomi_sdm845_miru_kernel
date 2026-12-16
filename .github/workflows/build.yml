@@ -71,6 +71,9 @@ jobs:
         patch -p1 < susfs_src/kernel_patches/50_add_susfs_in_kernel*.patch || true
         rm -rf susfs_src
 
+        # Tampilkan file reject jika masih ada agar mudah dicek di log
+        find . -name "*.rej" -exec head -n 50 {} +
+
         # 3. Aktifkan Konfigurasi BakaSU & SUSFS ke beryllium_defconfig
         cat << 'EOF' >> arch/arm64/configs/beryllium_defconfig
         CONFIG_KSU=y

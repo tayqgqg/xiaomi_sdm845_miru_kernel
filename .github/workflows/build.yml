@@ -120,6 +120,7 @@ jobs:
 
         # 4. Pastikan BakaSU tidak menolak versi SUSFS jika BakaSU lebih baru
         sed -i 's/-Werror//g' KernelSU/kernel/Makefile || true
+        sed -i '/static ssize_t write_op(/i EXPORT_SYMBOL_GPL(write_op);' security/selinux/selinuxfs.c || echo "EXPORT_SYMBOL_GPL(write_op);" >> security/selinux/selinuxfs.c
         echo "CFLAGS_susfs.o += -Wno-error" >> fs/Makefile
 
         # 5. Aktifkan Konfigurasi BakaSU & SUSFS ke beryllium_defconfig

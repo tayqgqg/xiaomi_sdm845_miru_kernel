@@ -73,13 +73,12 @@ jobs:
         rm -rf susfs_src
         
         # Timpa fs/susfs.c & header dengan versi yang cocok dengan BakaSU
-        HOST="https://github.com"
-        git clone --depth=1 "${HOST}/Baka-SU/susfs4ksu.git" susfs_240 || \
-        git clone --depth=1 "${HOST}/rrr333nnn333/susfs4ksu.git" susfs_240 || \
-        git clone --depth=1 "https://gitlab.com/simonpunk/susfs4ksu.git" -b gki-android16-6.12 susfs_240
-        find susfs_240 -name "susfs.c" -exec cp -f {} fs/susfs.c \;
-        find susfs_240 -name "susfs*.h" -exec cp -f {} include/linux/ \;
-        rm -rf susfs_240
+        # Timpa fs/susfs.c & header dengan SUSFS 2.4.0 SDM845 dari Coconutat
+        BASE="https://raw.githubusercontent.com/Coconutat/android_kernel_xiaomi_sdm845_lineageos_Exp/lineage-22.2-BakaSU"
+        curl -fLSs "${BASE}/fs/susfs.c" -o fs/susfs.c
+        curl -fLSs "${BASE}/include/linux/susfs.h" -o include/linux/susfs.h
+        curl -fLSs "${BASE}/include/linux/susfs_def.h" -o include/linux/susfs_def.h
+
 
         # 3. Perbaiki 5 bagian patch yang meleset nomor barisnya secara otomatis
         python3 - << 'PYEOF'
@@ -137,7 +136,7 @@ jobs:
         echo "ccflags-y += -Wno-incompatible-pointer-types" >> KernelSU/kernel/Kbuild
 
         # 5. Aktifkan Konfigurasi BakaSU & SUSFS ke beryllium_defconfig
-        printf "\nCONFIG_KALLSYMS_ALL=y\nCONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_KSU_SUSFS_SUS_PATH=y\nCONFIG_KSU_SUSFS_SUS_MOUNT=y\nCONFIG_KSU_SUSFS_SUS_KSTAT=y\nCONFIG_KSU_SUSFS_TRY_UMOUNT=y\nCONFIG_KSU_SUSFS_SPOOF_UNAME=y\nCONFIG_KSU_SUSFS_ENABLE_LOG=y\nCONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y\nCONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y\nCONFIG_KSU_SUSFS_OPEN_REDIRECT=y\nCONFIG_KSU_SUSFS_SUS_MAP=y\n" >> arch/arm64/configs/beryllium_defconfig
+        printf "\nCONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y\nCONFIG_KALLSYMS_ALL=y\nCONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_KSU_SUSFS_SUS_PATH=y\nCONFIG_KSU_SUSFS_SUS_MOUNT=y\nCONFIG_KSU_SUSFS_SUS_KSTAT=y\nCONFIG_KSU_SUSFS_TRY_UMOUNT=y\nCONFIG_KSU_SUSFS_SPOOF_UNAME=y\nCONFIG_KSU_SUSFS_ENABLE_LOG=y\nCONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y\nCONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y\nCONFIG_KSU_SUSFS_OPEN_REDIRECT=y\nCONFIG_KSU_SUSFS_SUS_MAP=y\n" >> arch/arm64/configs/beryllium_defconfig
 
 
     - name: Run Compile Script

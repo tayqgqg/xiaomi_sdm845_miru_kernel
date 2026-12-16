@@ -71,6 +71,13 @@ jobs:
         PATCH_FILE=$(find susfs_src -name "*4.9*.patch" | head -n 1)
         patch -p1 < "$PATCH_FILE" || true
         rm -rf susfs_src
+        # Timpa fs/susfs.c & header dengan SUSFS 2.4.0 terbaru dari simonpunk
+        git clone --depth=1 https://gitlab.com/simonpunk/susfs4ksu.git susfs_240
+        cp -f susfs_240/kernel_patches/fs/susfs.c fs/susfs.c
+        cp -f susfs_240/kernel_patches/include/linux/susfs.h include/linux/susfs.h
+        cp -f susfs_240/kernel_patches/include/linux/susfs_def.h include/linux/susfs_def.h
+        rm -rf susfs_240
+        
 
         # 3. Perbaiki 5 bagian patch yang meleset nomor barisnya secara otomatis
         python3 - << 'PYEOF'

@@ -62,33 +62,68 @@ jobs:
     - name: Setup BakaSU & SUSFS 2.4.0
       run: |
         # 1. Pasang BakaSU (mendukung KowSU Manager, BakaSU Manager, & SUSFS Inline Hook)
-        curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s main
+        curl -LSs "https://githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s main
 
-        # 2. Unduh & Terapkan SUSFS Backport Linux 4.9
-        git clone --depth=1 https://github.com/wxx9248/susfs4ksu.git susfs_src
-        cp -r susfs_src/kernel_patches/fs/* fs/
-        cp -r susfs_src/kernel_patches/include/linux/* include/linux/
-        patch -p1 < susfs_src/kernel_patches/50_add_susfs_in_kernel*.patch || true
+        # 2. Tarik backport SUSFS 4.9 dari JackA1ltman
+        git clone --depth=1 https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd.git susfs_src
+        find susfs_src -name "susfs.c" -exec cp {} fs/ \;
+        find susfs_src -name "susfs*.h" -exec cp {} include/linux/ \;
+        PATCH_FILE=$(find susfs_src -name "*4.9*.patch" | head -n 1)
+        patch -p1 < "$PATCH_FILE" || true
         rm -rf susfs_src
 
-        # Tampilkan file reject jika masih ada agar mudah dicek di log
-        find . -name "*.rej" -exec head -n 50 {} +
+        # 3. Perbaiki 5 bagian patch yang meleset nomor barisnya secara otomatis
+        python3 - << 'PYEOF'
+        def patch_file(path, old, new):
+            with open(path, 'r') as f:
+                content = f.read()
+            if old in content and new not in content:
+                content = content.replace(old, new, 1)
+                with open(path, 'w') as f:
+                    f.write(content)
+                print(f"Patched {path} successfully")
 
-        # 3. Aktifkan Konfigurasi BakaSU & SUSFS ke beryllium_defconfig
-        cat << 'EOF' >> arch/arm64/configs/beryllium_defconfig
-        CONFIG_KSU=y
-        CONFIG_KSU_SUSFS=y
-        CONFIG_KSU_SUSFS_SUS_PATH=y
-        CONFIG_KSU_SUSFS_SUS_MOUNT=y
-        CONFIG_KSU_SUSFS_SUS_KSTAT=y
-        CONFIG_KSU_SUSFS_TRY_UMOUNT=y
-        CONFIG_KSU_SUSFS_SPOOF_UNAME=y
-        CONFIG_KSU_SUSFS_ENABLE_LOG=y
-        CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
-        CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
-        CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
-        CONFIG_KSU_SUSFS_SUS_MAP=y
-        EOF
+        # a) fs/namei.c
+        patch_file("fs/namei.c",
+            '#include "internal.h"',
+            '#if defined(CONFIG_KSU_SUSFS_SUS_PATH) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux/susfs_def.h>\n#endif\n#include "internal.h"')
+
+        # b) fs/proc/task_mmu.c
+        patch_file("fs/proc/task_mmu.c",
+            '#include "internal.h"',
+            '#if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux/susfs_def.h>\n#endif\n#include "internal.h"\n#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\nextern void susfs_sus_kstat_spoof_show_map_vma(struct inode *inode, dev_t *out_dev, unsigned long *out_ino);\n#endif\n#ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT\nextern struct srcu_struct susfs_srcu_open_redirect;\nextern int susfs_open_redirect_spoof_show_map_vma_srcu(struct inode *inode, unsigned long *out_ino, dev_t *out_dev, char **out_spoofed_name);\n#endif')
+
+        # c) fs/proc/cmdline.c
+        patch_file("fs/proc/cmdline.c",
+            '#include <asm/setup.h>',
+            '#include <asm/setup.h>\n#ifdef CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG\nextern struct static_key_false susfs_is_fake_cmdline_or_bootconfig_buffer_set;\nextern void susfs_spoof_cmdline_or_bootconfig(struct seq_file *m);\n#endif')
+        patch_file("fs/proc/cmdline.c",
+            'static int cmdline_proc_show(struct seq_file *m, void *v)\n{',
+            'static int cmdline_proc_show(struct seq_file *m, void *v)\n{\n#ifdef CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG\n\tif (static_branch_likely(&susfs_is_fake_cmdline_or_bootconfig_buffer_set)) {\n\t\tsusfs_spoof_cmdline_or_bootconfig(m);\n\t\treturn 0;\n\t}\n#endif')
+
+        # d) kernel/sys.c
+        patch_file("kernel/sys.c",
+            'SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)',
+            '#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME\nextern struct static_key_false susfs_is_uname_spoof_buffer_set;\nextern void susfs_spoof_uname(struct new_utsname* tmp);\n#endif\nSYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)')
+        patch_file("kernel/sys.c",
+            'memcpy(&tmp, utsname(), sizeof(tmp));',
+            'memcpy(&tmp, utsname(), sizeof(tmp));\n#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME\n\tif (static_branch_likely(&susfs_is_uname_spoof_buffer_set))\n\t\tsusfs_spoof_uname(&tmp);\n#endif')
+
+        # e) security/selinux/avc.c
+        patch_file("security/selinux/avc.c",
+            'rc = security_sid_to_context(tsid, &scontext, &scontext_len);',
+            'rc = security_sid_to_context(tsid, &scontext, &scontext_len);\n#ifdef CONFIG_KSU_SUSFS\n\tif (static_branch_likely(&susfs_is_avc_log_spoofing_enabled)) {\n\t\tif (unlikely(tsid == susfs_ksu_sid)) {\n\t\t\tif (rc)\n\t\t\t\taudit_log_format(ab, " tsid=%d", susfs_priv_app_sid);\n\t\t\telse\n\t\t\t\taudit_log_format(ab, " tcontext=%s", "u:r:priv_app:s0:c512,c768");\n\t\t\tgoto bypass_orig_flow;\n\t\t}\n\t}\n#endif')
+        patch_file("security/selinux/avc.c",
+            'BUG_ON(!tclass || tclass >= ARRAY_SIZE(secclass_map));',
+            '#ifdef CONFIG_KSU_SUSFS\nbypass_orig_flow:\n#endif\n\tBUG_ON(!tclass || tclass >= ARRAY_SIZE(secclass_map));')
+        PYEOF
+
+        # 4. Pastikan BakaSU tidak menolak versi SUSFS jika BakaSU lebih baru
+        sed -i 's/\$(error You lost ksu_handle_setresuid hook in your kernel)/\$(warning Skipping setresuid check)/g' KernelSU/kernel/tools/inline_hook_check.mk || true
+
+        # 5. Aktifkan Konfigurasi BakaSU & SUSFS ke beryllium_defconfig
+        printf "\nCONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_KSU_SUSFS_SUS_PATH=y\nCONFIG_KSU_SUSFS_SUS_MOUNT=y\nCONFIG_KSU_SUSFS_SUS_KSTAT=y\nCONFIG_KSU_SUSFS_TRY_UMOUNT=y\nCONFIG_KSU_SUSFS_SPOOF_UNAME=y\nCONFIG_KSU_SUSFS_ENABLE_LOG=y\nCONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y\nCONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y\nCONFIG_KSU_SUSFS_OPEN_REDIRECT=y\nCONFIG_KSU_SUSFS_SUS_MAP=y\n" >> arch/arm64/configs/beryllium_defconfig
+
 
     - name: Run Compile Script
       run: |

@@ -66,9 +66,9 @@ jobs:
 
         # 2. Unduh & Terapkan SUSFS Backport Linux 4.9
         git clone --depth=1 https://github.com/wxx9248/susfs4ksu.git susfs_src
-        cp -r susfs_src/fs/* fs/
-        cp -r susfs_src/include/linux/* include/linux/
-        patch -p1 < susfs_src/50_add_susfs_in_kernel*.patch || true
+        cp -r susfs_src/kernel_patches/fs/* fs/
+        cp -r susfs_src/kernel_patches/include/linux/* include/linux/
+        patch -p1 < susfs_src/kernel_patches/50_add_susfs_in_kernel*.patch || true
         rm -rf susfs_src
 
         # 3. Aktifkan Konfigurasi BakaSU & SUSFS ke beryllium_defconfig

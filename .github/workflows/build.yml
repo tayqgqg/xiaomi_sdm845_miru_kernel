@@ -42,7 +42,7 @@ jobs:
         mkdir -p neutron-clang
         cd neutron-clang
         if [ ! -f "antman" ]; then
-          curl -LO "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman"
+          curl -LO "https://githubusercontent.com"
           chmod +x antman
         fi
         ./antman -S
@@ -57,35 +57,17 @@ jobs:
     - name: Clone AnyKernel3
       run: |
         mkdir -p tools
-        git clone --depth=1 https://github.com/meuira/AnyKernel3.git tools/AnyKernel3
+        git clone --depth=1 https://github.com tools/AnyKernel3
 
-   - name: Setup BakaSU & SUSFS 2.4.0
+    - name: Setup BakaSU & SUSFS
       run: |
-        # 1. Pasang BakaSU (mendukung KowSU Manager, BakaSU Manager, & SUSFS Inline Hook)
-        curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s main
-
-        # 2. Unduh & Terapkan SUSFS Backport Linux 4.9
+        curl -LSs "https://githubusercontent.com" | bash -s main
         git clone --depth=1 https://github.com susfs_src
         cp -r susfs_src/fs/* fs/
         cp -r susfs_src/include/linux/* include/linux/
         patch -p1 < susfs_src/50_add_susfs_in_kernel*.patch || true
         rm -rf susfs_src
-
-        # 3. Aktifkan Konfigurasi BakaSU & SUSFS ke beryllium_defconfig
-        cat << 'EOF' >> arch/arm64/configs/beryllium_defconfig
-        CONFIG_KSU=y
-        CONFIG_KSU_SUSFS=y
-        CONFIG_KSU_SUSFS_SUS_PATH=y
-        CONFIG_KSU_SUSFS_SUS_MOUNT=y
-        CONFIG_KSU_SUSFS_SUS_KSTAT=y
-        CONFIG_KSU_SUSFS_TRY_UMOUNT=y
-        CONFIG_KSU_SUSFS_SPOOF_UNAME=y
-        CONFIG_KSU_SUSFS_ENABLE_LOG=y
-        CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
-        CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
-        CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
-        CONFIG_KSU_SUSFS_SUS_MAP=y
-        EOF
+        printf "\nCONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_KSU_SUSFS_SUS_PATH=y\nCONFIG_KSU_SUSFS_SUS_MOUNT=y\nCONFIG_KSU_SUSFS_SUS_KSTAT=y\nCONFIG_KSU_SUSFS_TRY_UMOUNT=y\nCONFIG_KSU_SUSFS_SPOOF_UNAME=y\nCONFIG_KSU_SUSFS_ENABLE_LOG=y\nCONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y\nCONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y\nCONFIG_KSU_SUSFS_OPEN_REDIRECT=y\nCONFIG_KSU_SUSFS_SUS_MAP=y\n" >> arch/arm64/configs/beryllium_defconfig
 
     - name: Run Compile Script
       run: |

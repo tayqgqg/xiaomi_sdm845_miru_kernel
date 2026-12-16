@@ -62,7 +62,7 @@ jobs:
     - name: Setup BakaSU & SUSFS 2.4.0
       run: |
         # 1. Pasang BakaSU (mendukung KowSU Manager, BakaSU Manager, & SUSFS Inline Hook)
-        curl -LSs "https://githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s main
+        curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s main
 
         # 2. Tarik backport SUSFS 4.9 dari JackA1ltman
         git clone --depth=1 https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd.git susfs_src

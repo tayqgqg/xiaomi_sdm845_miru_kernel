@@ -15,7 +15,7 @@ ARCH="arm64"
 DEFCONFIG="beryllium_defconfig"
 KERNEL_IMAGE="Image.gz-dtb"
 KERNEL_NAME="Miru"
-EXTRAVERSION="Setsuna"
+EXTRAVERSION="Yugen"
 
 DO_CLEAN="true"
 GPU_FREQ="710"
@@ -24,8 +24,8 @@ export PATH="${CLANG_BIN}:${PATH}"
 export ARCH="${ARCH}"
 export SUBARCH="${ARCH}"
 export KBUILD_BUILD_USER=miru
-export KBUILD_BUILD_HOST=archlinux
-export KBUILD_COMPILER_STRING="Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 5e96669f06077099aa41290cdb4c5e6fa0f59349), LLD 21.0.0 (/mnt/disks/build-disk/src/googleplex-android/llvm-r563880-release/out/llvm-project/llvm 5e96669f06077099aa41290cdb4c5e6fa0f59349)"
+export KBUILD_BUILD_HOST=artix
+export KBUILD_COMPILER_STRING="ClangBuiltLinux clang version 23.1.6 (https://github.com/llvm/llvm-project.git 5b10d2d74929eae78912771222c9855af97496f4), ClangBuiltLinux LLD 23.1.6 (https://github.com/llvm/llvm-project.git 5b10d2d74929eae78912771222c9855af97496f4)"
 
 MAKE_ARGS=(
 	O="${OUT_DIR}"
@@ -71,7 +71,8 @@ restore_gpu_freq() {
 	echo "Restoring stock GPU clock frequency"
 	git checkout -- "${KERNEL_DIR}" \
 		arch/arm64/boot/dts/qcom/sdm845-v2.dtsi \
-		drivers/clk/qcom/gpucc-sdm845.c 2>/dev/null || true
+		drivers/clk/qcom/gpucc-sdm845.c \
+		drivers/clk/qcom/vdd-level-sdm845.h 2>/dev/null || true
 }
 
 hard_clean() {

@@ -130,6 +130,11 @@ jobs:
         chmod +x compile.sh
         ./compile.sh --release
 
+    - name: Show Build Errors
+      if: failure()
+      run: |
+        grep -n -C 5 "error:" out/build.log || tail -n 60 out/build.log
+
     - name: Upload Kernel Artifact
       uses: actions/upload-artifact@v4
       with:

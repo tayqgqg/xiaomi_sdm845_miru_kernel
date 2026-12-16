@@ -73,9 +73,8 @@ jobs:
         rm -rf susfs_src
         # Timpa fs/susfs.c & header dengan SUSFS 2.4.0 terbaru dari simonpunk
         git clone --depth=1 https://gitlab.com/simonpunk/susfs4ksu.git susfs_240
-        cp -f susfs_240/kernel_patches/fs/susfs.c fs/susfs.c
-        cp -f susfs_240/kernel_patches/include/linux/susfs.h include/linux/susfs.h
-        cp -f susfs_240/kernel_patches/include/linux/susfs_def.h include/linux/susfs_def.h
+        find susfs_240 -name "susfs.c" -exec cp -f {} fs/susfs.c \;
+        find susfs_240 -name "susfs*.h" -exec cp -f {} include/linux/ \;
         rm -rf susfs_240
         
 

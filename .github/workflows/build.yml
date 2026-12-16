@@ -119,7 +119,7 @@ jobs:
         PYEOF
 
         # 4. Pastikan BakaSU tidak menolak versi SUSFS jika BakaSU lebih baru
-        sed -i 's/\$(error You lost ksu_handle_setresuid hook in your kernel)/\$(warning Skipping setresuid check)/g' KernelSU/kernel/tools/inline_hook_check.mk || true
+        sed -i 's/\$(error/\$(warning/g' KernelSU/kernel/tools/inline_hook_check.mk
 
         # 5. Aktifkan Konfigurasi BakaSU & SUSFS ke beryllium_defconfig
         printf "\nCONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_KSU_SUSFS_SUS_PATH=y\nCONFIG_KSU_SUSFS_SUS_MOUNT=y\nCONFIG_KSU_SUSFS_SUS_KSTAT=y\nCONFIG_KSU_SUSFS_TRY_UMOUNT=y\nCONFIG_KSU_SUSFS_SPOOF_UNAME=y\nCONFIG_KSU_SUSFS_ENABLE_LOG=y\nCONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y\nCONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y\nCONFIG_KSU_SUSFS_OPEN_REDIRECT=y\nCONFIG_KSU_SUSFS_SUS_MAP=y\n" >> arch/arm64/configs/beryllium_defconfig

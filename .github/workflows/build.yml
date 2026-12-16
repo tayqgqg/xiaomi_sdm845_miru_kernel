@@ -59,20 +59,19 @@ jobs:
         mkdir -p tools
         git clone --depth=1 https://github.com/meuira/AnyKernel3.git tools/AnyKernel3
 
-    - name: Setup BakaSU & SUSFS 2.4.0
+   - name: Setup BakaSU & SUSFS 2.4.0
       run: |
         # 1. Pasang BakaSU (mendukung KowSU Manager, BakaSU Manager, & SUSFS Inline Hook)
-        curl -LSs "https://githubusercontent.com" | bash -s main
+        curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s main
 
-        # 2. Unduh & Terapkan SUSFS 2.4.0 Backport Linux 4.9
-        git clone --depth=1 https://github.com -b kernel-4.9-2.4.0 susfs_src || \
+        # 2. Unduh & Terapkan SUSFS Backport Linux 4.9
         git clone --depth=1 https://github.com susfs_src
         cp -r susfs_src/fs/* fs/
         cp -r susfs_src/include/linux/* include/linux/
         patch -p1 < susfs_src/50_add_susfs_in_kernel*.patch || true
         rm -rf susfs_src
 
-        # 3. Aktifkan Konfigurasi BakaSU & SUSFS 2.4.0 ke beryllium_defconfig
+        # 3. Aktifkan Konfigurasi BakaSU & SUSFS ke beryllium_defconfig
         cat << 'EOF' >> arch/arm64/configs/beryllium_defconfig
         CONFIG_KSU=y
         CONFIG_KSU_SUSFS=y
@@ -87,7 +86,6 @@ jobs:
         CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
         CONFIG_KSU_SUSFS_SUS_MAP=y
         EOF
-
 
     - name: Run Compile Script
       run: |

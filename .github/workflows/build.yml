@@ -72,7 +72,9 @@ jobs:
         patch -p1 < "$PATCH_FILE" || true
         rm -rf susfs_src
         # Timpa fs/susfs.c & header dengan SUSFS 2.4.0 terbaru dari simonpunk
-        git clone --depth=1 -b gki-android15-6.6 https://gitlab.com/simonpunk/susfs4ksu.git susfs_240
+        REPO_URL="https://gitlab.com/simonpunk/susfs4ksu.git"
+        LATEST_BR=$(git ls-remote --heads "$REPO_URL" | awk '{print $2}' | sed 's|refs/heads/||' | sort -V | tail -n 1)
+        git clone --depth=1 -b "$LATEST_BR" "$REPO_URL" susfs_240
         find susfs_240 -name "susfs.c" -exec cp -f {} fs/susfs.c \;
         find susfs_240 -name "susfs*.h" -exec cp -f {} include/linux/ \;
         rm -rf susfs_240

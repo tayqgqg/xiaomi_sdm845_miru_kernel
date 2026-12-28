@@ -16,6 +16,8 @@
 
 #include <linux/cpufreq.h>
 #include <linux/kthread.h>
+#include <linux/math64.h>
+#include <linux/sched/cpufreq.h>
 #include <linux/slab.h>
 #include "tune.h"
 #include <linux/sched/cpufreq.h>
@@ -1098,3 +1100,98 @@ static int __init sugov_register(void)
 	return cpufreq_register_governor(&schedutil_gov);
 }
 fs_initcall(sugov_register);
+
+/*************** Exported helpers for external cpufreq governors ***************/
+
+/*
+ * decay_load() is static in pelt.c, so it is replicated here with the same
+ * tables, which follow CONFIG_PELT_UTIL_HALFLIFE_*.
+ */
+#include "sched-pelt.h"
+
+static u64 rfx_decay_load(u64 val, u64 n)
+{
+	unsigned int local_n;
+
+	if (!n)
+		return val;
+	if (unlikely(n > LOAD_AVG_PERIOD * 63))
+		return 0;
+
+	local_n = n;
+	if (unlikely(local_n >= LOAD_AVG_PERIOD)) {
+		val >>= local_n / LOAD_AVG_PERIOD;
+		local_n %= LOAD_AVG_PERIOD;
+	}
+
+	return mul_u64_u32_shr(val, runnable_avg_yN_inv[local_n], 32);
+}
+
+/**
+ * cpufreq_pelt_decay - Decay a value over a span exactly as PELT does.
+ * @val: the value to decay.
+ * @delta_ns: the span, in ns; counted in whole PELT periods (1024 * 1024 ns).
+ *
+ * For cpufreq governors that keep their own PELT-paced signal.
+ */
+u64 cpufreq_pelt_decay(u64 val, u64 delta_ns)
+{
+	return rfx_decay_load(val, delta_ns >> 20);
+}
+EXPORT_SYMBOL_GPL(cpufreq_pelt_decay);
+
+/**
+ * cpufreq_get_capacity_ref_freq - Get the reference frequency for capacity
+ * scaling of a given cpufreq policy.
+ * @policy: the cpufreq policy of the CPU in question.
+ *
+ * Return: the reference CPU frequency.
+ *
+ * 4.9 has no get_capacity_ref_freq(): there is no per-policy reference
+ * frequency distinct from cpuinfo.max_freq, so use that.
+ */
+unsigned long cpufreq_get_capacity_ref_freq(struct cpufreq_policy *policy)
+{
+	return policy->cpuinfo.max_freq;
+}
+EXPORT_SYMBOL_GPL(cpufreq_get_capacity_ref_freq);
+
+/**
+ * cpufreq_get_effective_util - utilization for an external governor.
+ *
+ * Same inputs as sugov_get_util() (all classes and uclamp), but without the
+ * DVFS headroom: Reflex adds that itself when it maps util to a frequency.
+ */
+void cpufreq_get_effective_util(int cpu, unsigned long boost,
+				unsigned long *out_util,
+				unsigned long *out_bw_min,
+				unsigned long *out_bw_max)
+{
+	unsigned long min, max, util = cpu_util_cfs(cpu_rq(cpu));
+
+	util = schedutil_cpu_util(cpu, util, &min, &max);
+	util = max(util, boost);
+
+	*out_bw_min = min;
+	*out_bw_max = max;
+	*out_util = max(min, min(util, max));
+}
+EXPORT_SYMBOL_GPL(cpufreq_get_effective_util);
+
+/**
+ * cpufreq_cpu_dl_bw_exceeded - Check if DL bandwidth exceeds minimum.
+ * @cpu: the CPU number.
+ * @bw_min: the minimum bandwidth to compare against.
+ *
+ * Return: true if the deadline bandwidth of @cpu exceeds @bw_min.
+ *
+ * 4.9 has no cpu_bw_dl(): deadline demand is already surfaced to the
+ * governor through the SCHED_CPUFREQ_RT_DL flag (sugov_update_single()
+ * shoots to cpuinfo.max_freq on it), so there is no counter to compare
+ * against and nothing to bypass the rate limit for.
+ */
+bool cpufreq_cpu_dl_bw_exceeded(int cpu, unsigned long bw_min)
+{
+	return false;
+}
+EXPORT_SYMBOL_GPL(cpufreq_cpu_dl_bw_exceeded);

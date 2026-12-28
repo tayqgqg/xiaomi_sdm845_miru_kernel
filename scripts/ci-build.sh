@@ -13,7 +13,7 @@ GPU=$DTS/xiaomi-gpu-variant.dtsi
 AK3_COMMIT=c072981
 
 "${KMAKE[@]}" beryllium_defconfig
-for s in KSU KSU_SUSFS NOMOUNT VPNHIDE REKERNEL TCP_CONG_BBR; do
+for s in KSU KSU_SUSFS WIREGUARD CPU_FREQ_GOV_REFLEX NOMOUNT VPNHIDE REKERNEL TCP_CONG_BBR; do
     grep -q "^CONFIG_$s=y" out/.config || { echo "::error::CONFIG_$s missing"; exit 1; }
 done
 "${KMAKE[@]}"

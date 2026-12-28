@@ -1,8 +1,8 @@
 ### AnyKernel3 Ramdisk Script
 ## osm0sis @ xda-developers
-## Kernel xiaomi sdm845 (Miru 4.9.394) by RanggaWbp
+## Kernel xiaomi sdm845 (Miru 4.9.394) by Ibuprofen
 ##
-## Features: KazeSU + SUSFS + NoMount + BBG + ReKernel + VPNHide + BORE + BBRv3
+## Features: BORE + CASS + PELT 16ms + UClamp + Reflex + Devfreq Boost + GPU OC + PRLMK + ZRAM + Maple + Zen, Anxiety + Dynamic Fsync + BBRv3 + WireGuard + WL Blocker + Bypass + KazeSU + SUSFS + NoMount + VPNHide + BBG + ReKernel + F2FS + EROFS, exFAT + Incremental FS + OverlayFS
 ### AnyKernel properties
 # NOTE: only the key=value lines above this point are read as properties, and
 # they are read lowercase by update-binary's file_getprop. The shell variables
@@ -27,7 +27,7 @@ device.name1=beryllium
 # kernel.string is the install title TWRP shows (read by update-binary's
 # file_getprop from this file, so it must stay lowercase at column 0 and
 # cannot contain a '=' sign).
-kernel.string=Ibuprofen for Xiaomi SDM845 by RanggaWbp
+kernel.string=Ibuprofen for Xiaomi SDM845 by Ibuprofen
 supported.versions=
 supported.patchlevels=
 supported.vendorpatchlevels=
@@ -98,19 +98,36 @@ ui_print " Ibuprofen Kernel 4.9.394 Xiaomi SDM845"
 # and not the moment the zip happened to be flashed. On a hand-built
 # zip the placeholder survives and shows literally -- obvious, not
 # silent. Keep this line short: the date is d.m.yyyy, no spaces.
-ui_print " by RanggaWbp __BUILD_DATE__"
+ui_print " by Ibuprofen __BUILD_DATE__"
 ui_print " Device $(getprop ro.product.device)"
 ui_print " Variant $(printf %s __VARIANT__ | tr a-z A-Z)"
 ui_print "--------------------------------------------------------"
-ui_print " BORE         scheduler latency, burst wakeups"
-ui_print " BBRv3        TCP congestion control"
-ui_print " KazeSU       kernel root manager"
-ui_print " SUSFS        hides root from detection"
-ui_print " NoMount      hides /proc mounts"
-ui_print " BBG          baseband memory guard"
-ui_print " ReKernel     tombstone netlink server"
-ui_print " VPNHide Next per-UID VPN hiding"
-ui_print " WireGuard    built-in VPN tunnel"
+ui_print " BORE           scheduler latency, burst wakeups"
+ui_print " CASS           capacity-aware task placement"
+ui_print " PELT 16ms      faster load tracking"
+ui_print " UClamp         CPU boost and limits per app"
+ui_print " Reflex         CPU governor, selectable"
+ui_print " Devfreq Boost  bus boost on touch"
+ui_print " GPU OC         up to 843MHz, or 710MHz"
+ui_print " PRLMK          low memory killer"
+ui_print " ZRAM           LZ4 default, writeback"
+ui_print " Maple          default I/O scheduler"
+ui_print " Zen, Anxiety   extra I/O schedulers"
+ui_print " Dynamic Fsync  fsync control"
+ui_print " BBRv3          TCP congestion control"
+ui_print " WireGuard      built-in VPN tunnel"
+ui_print " WL Blocker     Boeffla wakelock blocker"
+ui_print " Bypass         bypass charging"
+ui_print " KazeSU         kernel root manager"
+ui_print " SUSFS          hides root from detection"
+ui_print " NoMount        hides module mounts"
+ui_print " VPNHide        per-UID VPN hiding"
+ui_print " BBG            baseband guard"
+ui_print " ReKernel       tombstone netlink server"
+ui_print " F2FS           flash filesystem"
+ui_print " EROFS, exFAT   extra filesystems"
+ui_print " Incremental FS install while downloading"
+ui_print " OverlayFS      module overlays"
 ui_print "--------------------------------------------------------"
 ## end properties
 

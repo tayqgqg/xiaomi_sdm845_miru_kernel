@@ -1,0 +1,59 @@
+diff --git a/kernel/manager/throne_tracker.c b/kernel/manager/throne_tracker.c
+index f3f8c4be8..f21c9714f 100644
+--- a/kernel/manager/throne_tracker.c
++++ b/kernel/manager/throne_tracker.c
+@@ -9,6 +9,7 @@
+ #include <linux/slab.h>
+ #include <linux/spinlock.h>
+ #include <linux/string.h>
++#include <linux/task_work.h>
+ #include <linux/types.h>
+ #include <linux/version.h>
+ 
+@@ -471,6 +472,14 @@ void __exit ksu_throne_tracker_exit()
+     ksu_sig_fallback_exit();
+ }
+ 
++static void ksu_rename_scan_tw(struct callback_head *cb)
++{
++    kfree(cb);
++    if (current->flags & PF_EXITING)
++        return;
++    track_throne(false);
++}
++
+ /* Called from the inode_rename LSM hook on kernels without pkg_observer. */
+ void ksu_handle_rename(struct dentry *old_dentry, struct dentry *new_dentry)
+ {
+@@ -484,5 +493,16 @@ void ksu_handle_rename(struct dentry *old_dentry, struct dentry *new_dentry)
+     buf = dentry_path_raw(new_dentry, path, sizeof(path));
+     if (IS_ERR(buf) || !strstr(buf, "/system/packages.list"))
+         return;
+-    track_throne(false);
++
++    /*
++     * The LSM hook runs before the rename happens and with directory locks
++     * held, so packages.list still has its old content here. Scan when this
++     * task returns to userspace instead.
++     */
++    struct callback_head *cb = kzalloc(sizeof(*cb), GFP_KERNEL);
++    if (!cb)
++        return;
++    cb->func = ksu_rename_scan_tw;
++    if (task_work_add(current, cb, TWA_RESUME))
++        kfree(cb);
+ }
+diff --git a/kernel/runtime/boot_event.c b/kernel/runtime/boot_event.c
+index 555e38127..5cbb7c00e 100644
+--- a/kernel/runtime/boot_event.c
++++ b/kernel/runtime/boot_event.c
+@@ -37,6 +37,9 @@ void on_post_fs_data(void)
+     ksu_dynamic_manager_load();
+     ksu_stealth_load();
+     ksu_observer_init();
++    // Crown managers that are already installed. Without this scan an
++    // installed manager is only found when packages.list changes.
++    track_throne(false);
+     // Sanity check for safe mode only needs early-boot input samples.
+     ksu_stop_input_hook_runtime();
+     ksu_selinux_hide_handle_post_fs_data();

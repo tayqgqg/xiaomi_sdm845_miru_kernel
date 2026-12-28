@@ -2,7 +2,7 @@ name: Build Kernel
 
 on:
   push:
-    branches: [ "staging" ]
+    branches: [ "staging", "kazesu" ]
   pull_request:
     branches: [ "staging" ]
   workflow_dispatch:
@@ -14,7 +14,13 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
+
+    env:
+      KSU_EXPECTED_SIZE: "0x51c"
+      KSU_EXPECTED_HASH: "d91ed440459ff575f9bbdb0b294f8d679b1591a37538aafcf1d0073da5dbe968"
+      XEC_CERT_SIZE: ${{ vars.XEC_CERT_SIZE }}
+      XEC_CERT_HASH: ${{ vars.XEC_CERT_HASH }}
 
     steps:
     - name: Checkout Repository
@@ -59,10 +65,15 @@ jobs:
         mkdir -p tools
         git clone --depth=1 https://github.com/meuira/AnyKernel3.git tools/AnyKernel3
 
+    - name: Fetch KazeSU
+      run: bash scripts/fetch-kazesu.sh
+
     - name: Run Compile Script
       run: |
         chmod +x compile.sh
-        ./compile.sh --release
+        ./compile.sh --dynamic --710
+        ./compile.sh --nse --710 --dirty
+        ./compile.sh --se --710 --dirty
 
     - name: Upload Kernel Artifact
       uses: actions/upload-artifact@v4

@@ -21,6 +21,14 @@
 #include <linux/swap.h>
 #include <linux/swapops.h>
 #include <linux/mmu_notifier.h>
+#include <linux/mm_inline.h>
+#include <linux/page_idle.h>
+#include <linux/rmap.h>
+#include <linux/pid.h>
+#include <linux/proc_fs.h>
+#include <linux/ptrace.h>
+#include <linux/uio.h>
+#include <linux/compat.h>
 #include "internal.h"
 
 #include <asm/tlb.h>
@@ -39,6 +47,8 @@ static int madvise_need_mmap_write(int behavior)
 	case MADV_WILLNEED:
 	case MADV_DONTNEED:
 	case MADV_FREE:
+	case MADV_COLD:
+	case MADV_PAGEOUT:
 		return 0;
 	default:
 		/* be safe, default to 1. list exceptions explicitly */
@@ -576,11 +586,90 @@ static int madvise_hwpoison(int bhv, unsigned long start, unsigned long end)
 }
 #endif
 
+#ifdef CONFIG_PROCESS_RECLAIM
+struct cold_walk {
+	struct vm_area_struct *vma;
+	bool pageout;
+};
+
+static int madvise_cold_pte_range(pmd_t *pmd, unsigned long addr,
+				  unsigned long end, struct mm_walk *walk)
+{
+	struct cold_walk *cw = walk->private;
+	struct vm_area_struct *vma = cw->vma;
+	pte_t *orig_pte, *pte;
+	spinlock_t *ptl;
+	LIST_HEAD(page_list);
+
+	if (fatal_signal_pending(current))
+		return -EINTR;
+
+	split_huge_pmd(vma, pmd, addr);
+	if (pmd_trans_unstable(pmd))
+		return 0;
+
+	orig_pte = pte = pte_offset_map_lock(walk->mm, pmd, addr, &ptl);
+	for (; addr < end; pte++, addr += PAGE_SIZE) {
+		struct page *page;
+
+		if (!pte_present(*pte))
+			continue;
+		page = vm_normal_page(vma, addr, *pte);
+		/* leave huge and shared pages alone */
+		if (!page || PageTransCompound(page) || page_mapcount(page) != 1)
+			continue;
+
+		ptep_test_and_clear_young(vma, addr, pte);
+		ClearPageReferenced(page);
+		test_and_clear_page_young(page);
+
+		if (!cw->pageout) {
+			deactivate_page(page);
+		} else if (!isolate_lru_page(page)) {
+			inc_node_page_state(page, NR_ISOLATED_ANON +
+					    page_is_file_cache(page));
+			list_add(&page->lru, &page_list);
+		}
+	}
+	pte_unmap_unlock(orig_pte, ptl);
+
+	if (!list_empty(&page_list))
+		reclaim_pages_from_list(&page_list, vma);
+	cond_resched();
+	return 0;
+}
+
+static long madvise_cold_pageout(struct vm_area_struct *vma,
+				 unsigned long start, unsigned long end,
+				 bool pageout)
+{
+	struct cold_walk cw = { .vma = vma, .pageout = pageout };
+	struct mm_walk walk = {
+		.pmd_entry = madvise_cold_pte_range,
+		.mm = vma->vm_mm,
+		.private = &cw,
+	};
+
+	if (vma->vm_flags & (VM_LOCKED | VM_HUGETLB | VM_PFNMAP))
+		return -EINVAL;
+
+	lru_add_drain();
+	return walk_page_range(start, end, &walk);
+}
+#endif
+
 static long
 madvise_vma(struct vm_area_struct *vma, struct vm_area_struct **prev,
 		unsigned long start, unsigned long end, int behavior)
 {
 	switch (behavior) {
+#ifdef CONFIG_PROCESS_RECLAIM
+	case MADV_COLD:
+	case MADV_PAGEOUT:
+		*prev = vma;
+		return madvise_cold_pageout(vma, start, end,
+					    behavior == MADV_PAGEOUT);
+#endif
 	case MADV_REMOVE:
 		return madvise_remove(vma, prev, start, end);
 	case MADV_WILLNEED:
@@ -623,6 +712,10 @@ madvise_behavior_valid(int behavior)
 #endif
 	case MADV_DONTDUMP:
 	case MADV_DODUMP:
+#ifdef CONFIG_PROCESS_RECLAIM
+	case MADV_COLD:
+	case MADV_PAGEOUT:
+#endif
 		return true;
 
 	default:
@@ -780,3 +873,140 @@ out:
 
 	return error;
 }
+
+#ifdef CONFIG_PROCESS_RECLAIM
+/* Advise one range of another mm; unmapped holes give -ENOMEM. */
+static int madvise_remote_range(struct mm_struct *mm, unsigned long start,
+				size_t len_in, int behavior)
+{
+	struct vm_area_struct *vma;
+	unsigned long end, next;
+	int error = 0, holes = 0;
+	size_t len = PAGE_ALIGN(len_in);
+
+	if ((start & ~PAGE_MASK) || (len_in && !len) || start + len < start)
+		return -EINVAL;
+	end = start + len;
+
+	down_read(&mm->mmap_sem);
+	while (start < end) {
+		vma = find_vma(mm, start);
+		if (!vma || vma->vm_start >= end) {
+			holes = -ENOMEM;
+			break;
+		}
+		if (start < vma->vm_start) {
+			holes = -ENOMEM;
+			start = vma->vm_start;
+		}
+		next = min(end, vma->vm_end);
+		error = madvise_cold_pageout(vma, start, next,
+					     behavior == MADV_PAGEOUT);
+		if (error)
+			break;
+		start = next;
+	}
+	up_read(&mm->mmap_sem);
+
+	return error ? error : holes;
+}
+
+static ssize_t do_process_madvise(int pidfd, struct iov_iter *iter,
+				  int behavior, unsigned int flags)
+{
+	struct task_struct *task;
+	struct mm_struct *mm;
+	struct pid *pid;
+	struct fd f;
+	size_t total = iov_iter_count(iter);
+	ssize_t ret = 0;
+
+	if (flags || (behavior != MADV_COLD && behavior != MADV_PAGEOUT))
+		return -EINVAL;
+
+	f = fdget(pidfd);
+	if (!f.file)
+		return -EBADF;
+	if (f.file->f_op == &pidfd_fops)
+		pid = f.file->private_data;
+	else
+		pid = tgid_pidfd_to_pid(f.file);
+	if (IS_ERR(pid)) {
+		ret = PTR_ERR(pid);
+		goto put_fd;
+	}
+
+	task = get_pid_task(pid, PIDTYPE_PID);
+	if (!task) {
+		ret = -ESRCH;
+		goto put_fd;
+	}
+
+	mm = mm_access(task, PTRACE_MODE_READ_FSCREDS);
+	if (IS_ERR_OR_NULL(mm)) {
+		ret = mm ? PTR_ERR(mm) : -ESRCH;
+		goto put_task;
+	}
+
+	/* affecting another process needs more than read access */
+	if (mm != current->mm && !capable(CAP_SYS_NICE)) {
+		ret = -EPERM;
+		goto put_mm;
+	}
+
+	while (iov_iter_count(iter)) {
+		struct iovec iov = iov_iter_iovec(iter);
+
+		ret = madvise_remote_range(mm, (unsigned long)iov.iov_base,
+					   iov.iov_len, behavior);
+		if (ret < 0)
+			break;
+		iov_iter_advance(iter, iov.iov_len);
+	}
+
+	if (total != iov_iter_count(iter))
+		ret = total - iov_iter_count(iter);
+
+put_mm:
+	mmput(mm);
+put_task:
+	put_task_struct(task);
+put_fd:
+	fdput(f);
+	return ret;
+}
+
+SYSCALL_DEFINE5(process_madvise, int, pidfd, const struct iovec __user *, vec,
+		size_t, vlen, int, behavior, unsigned int, flags)
+{
+	struct iovec iovstack[UIO_FASTIOV], *iov = iovstack;
+	struct iov_iter iter;
+	ssize_t ret;
+
+	ret = import_iovec(READ, vec, vlen, ARRAY_SIZE(iovstack), &iov, &iter);
+	if (ret < 0)
+		return ret;
+	ret = do_process_madvise(pidfd, &iter, behavior, flags);
+	kfree(iov);
+	return ret;
+}
+
+#ifdef CONFIG_COMPAT
+COMPAT_SYSCALL_DEFINE5(process_madvise, compat_int_t, pidfd,
+		const struct compat_iovec __user *, vec, compat_size_t, vlen,
+		compat_int_t, behavior, compat_uint_t, flags)
+{
+	struct iovec iovstack[UIO_FASTIOV], *iov = iovstack;
+	struct iov_iter iter;
+	ssize_t ret;
+
+	ret = compat_import_iovec(READ, vec, vlen, ARRAY_SIZE(iovstack), &iov,
+				  &iter);
+	if (ret < 0)
+		return ret;
+	ret = do_process_madvise(pidfd, &iter, behavior, flags);
+	kfree(iov);
+	return ret;
+}
+#endif
+#endif /* CONFIG_PROCESS_RECLAIM */

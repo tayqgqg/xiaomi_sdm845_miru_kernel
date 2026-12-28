@@ -74,6 +74,7 @@
 
 #include "binder_internal.h"
 #include "binder_trace.h"
+#include <net/rekernel.h>
 
 static HLIST_HEAD(binder_deferred_list);
 static DEFINE_MUTEX(binder_deferred_lock);
@@ -3035,7 +3036,8 @@ static int binder_proc_transaction(struct binder_transaction *t,
 	} else if (!pending_async) {
 		binder_enqueue_work_ilocked(&t->work, &proc->todo);
 	} else {
-		if ((t->flags & TF_UPDATE_TXN) && proc->is_frozen) {
+		if ((t->flags & TF_UPDATE_TXN) &&
+		    (proc->is_frozen || rekernel_task_frozen(proc->tsk))) {
 			t_outdated = binder_find_outdated_transaction_ilocked(t,
 									      &node->async_todo);
 			if (t_outdated) {
@@ -3431,6 +3433,10 @@ static void binder_transaction(struct binder_proc *proc,
 			goto err_bad_extra_size;
 		}
 	}
+
+	if (target_proc)
+		rekernel_binder_transaction(reply, proc->pid, proc->tsk,
+					    target_proc->pid, target_proc->tsk, tr);
 
 	trace_binder_transaction(reply, t, target_node);
 

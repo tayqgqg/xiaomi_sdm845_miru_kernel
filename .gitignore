@@ -134,3 +134,7 @@ compile_commands.json
 # Baseband-guard
 genheaders
 /KazeSU/
+/NoMount/
+/dist/
+/pack/
+/AnyKernel3/

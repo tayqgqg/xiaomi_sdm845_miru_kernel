@@ -314,6 +314,8 @@ endif # NETWORK_FILESYSTEMS
 source "fs/nls/Kconfig"
 source "fs/dlm/Kconfig"
 
+source "fs/nomount/Kconfig"
+
 endmenu
 
 config DYNAMIC_FSYNC

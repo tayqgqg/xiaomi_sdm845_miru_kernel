@@ -60,24 +60,15 @@ jobs:
         gcc --version
         ld.lld --version
 
-    - name: Clone AnyKernel3
-      run: |
-        mkdir -p tools
-        git clone --depth=1 https://github.com/meuira/AnyKernel3.git tools/AnyKernel3
+    - name: Fetch KazeSU and NoMount
+      run: bash scripts/fetch-modules.sh
 
-    - name: Fetch KazeSU
-      run: bash scripts/fetch-kazesu.sh
-
-    - name: Run Compile Script
-      run: |
-        chmod +x compile.sh
-        ./compile.sh --dynamic --710
-        ./compile.sh --nse --710 --dirty
-        ./compile.sh --se --710 --dirty
+    - name: Build and pack
+      run: bash scripts/ci-build.sh
 
     - name: Upload Kernel Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: kernel-release
-        path: out/zip/*.zip
+        name: ibuprofen-beryllium
+        path: dist/*.zip
         if-no-files-found: error

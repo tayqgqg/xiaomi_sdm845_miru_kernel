@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build once, then pack NSE / SE / DYNAMIC zips, each with 843MHz and 710MHz DTBs.
+# Build once, then pack NSE / SE / DYNAMIC zips, each with 843, 820, 805 and 710MHz DTBs.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -40,12 +40,19 @@ for variant in DYNAMIC NSE SE; do
     esac
     [ -z "$fstab" ] || patch -p1 < "$fstab"
     rm -rf pack && cp -r AnyKernel3 pack
-    dtb_image pack/Image.gz-dtb-oc
-    echo '#include "dt-variants/gpu-normal.dtsi"' > "$GPU"
-    dtb_image pack/Image.gz-dtb
+    dtb_image pack/Image.gz-dtb-843
+    for gpu in 820 805 710; do
+        table=$gpu
+        [ $gpu != 710 ] || table=normal
+        echo "#include \"dt-variants/gpu-$table.dtsi\"" > "$GPU"
+        dtb_image pack/Image.gz-dtb-$gpu
+    done
     cp /tmp/gpu-variant.orig "$GPU"
-    for img in pack/Image.gz-dtb pack/Image.gz-dtb-oc; do
-        python3 scripts/check_device_dtb.py "$img" beryllium "${variant,,}"
+    for gpu in 843 820 805 710; do
+        python3 scripts/check_device_dtb.py pack/Image.gz-dtb-$gpu beryllium "${variant,,}"
+        # One shared kernel, one DTB blob per GPU table; the installer joins them.
+        python3 scripts/split_dtb.py pack/Image.gz-dtb-$gpu pack $gpu
+        rm pack/Image.gz-dtb-$gpu
     done
     [ -z "$fstab" ] || patch -p1 -R < "$fstab"
 

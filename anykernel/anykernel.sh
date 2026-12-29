@@ -108,7 +108,8 @@ ui_print " PELT 16ms      faster load tracking"
 ui_print " UClamp         CPU boost and limits per app"
 ui_print " Reflex         CPU governor, selectable"
 ui_print " Devfreq Boost  bus boost on touch"
-ui_print " GPU OC         up to 843MHz, or 710MHz"
+ui_print " GPU OC         843, 820, 805 or 710MHz"
+ui_print " GPU Undervolt  675, 710, 805, 820MHz"
 ui_print " PRLMK          low memory killer"
 ui_print " ZRAM           LZ4 default, writeback"
 ui_print " MGLRU          multi-gen page reclaim"
@@ -132,53 +133,29 @@ ui_print " OverlayFS      module overlays"
 ui_print "--------------------------------------------------------"
 ## end properties
 
-# GPU scenario prompt (oc / normal), asked at flash time.
-#
-# The zip ships TWO kernel images at its root: Image.gz-dtb (Normal,
-# the LineageOS table, max 710MHz) and
-# Image.gz-dtb-oc (the stock table with the 843MHz level).
-# ak3-core.sh's flash_boot() picks the
-# first name it finds from a fixed list, so the choice has to be made
-# by renaming the selected file to Image.gz-dtb BEFORE write_boot.
-# Volume UP = OC (default), Volume DOWN = Normal.
-#
-# Event codes from /dev/input/event* (getevent -l):
-#   EV_KEY = 1, KEY_VOLUMEUP = 115, KEY_VOLUMEDOWN = 114
-# getevent -l prints the key name followed by DOWN on press and UP on
-# release, so only DOWN lines are accepted. The read is bounded: an
-# unanswered prompt (no buttons / non-interactive flash) falls through
-# to OC after 5 seconds instead of hanging the install.
-#
-# ponytail: busybox getevent line-parsing is string matching, not a
-# structured API. If the output format ever changes the prompt breaks
-# silently to the Normal default -- safe failure direction, no hang, and
-# the printed choice line below shows what was actually flashed.
-gpu_choice_ui() { ui_print " $1"; }
-if [ -f Image.gz-dtb-oc ]; then
-  gpu_choice_ui "--------------------------------------------------------"
-  gpu_choice_ui " VolUp          OC     843MHz"
-  gpu_choice_ui " VolDown        Normal 710MHz"
-  gpu_choice_ui " No key (5s)   OC     843MHz"
-  gpu_choice=""
-  gpu_t=0
-  while [ "$gpu_t" -lt 5 ]; do
-    gpu_ev=$(timeout 1 getevent -l 2>/dev/null | grep -m1 -E 'KEY_VOLUME(UP|DOWN)' || true)
-    case "$gpu_ev" in
-      *KEY_VOLUMEUP*DOWN*)
-        gpu_choice="oc"; break ;;
-      *KEY_VOLUMEDOWN*DOWN*)
-        gpu_choice="normal"; break ;;
-    esac
-    gpu_t=$((gpu_t + 1))
-  done
-  if [ "$gpu_choice" = "normal" ]; then
-    gpu_choice_ui " GPU Normal selected (710MHz)"
-  else
-    mv -f Image.gz-dtb-oc Image.gz-dtb
-    gpu_choice_ui " GPU OC selected (843MHz)"
-  fi
-  gpu_choice_ui "--------------------------------------------------------"
-fi
+# GPU prompt: VolUp moves to the next option, VolDown confirms.
+# No key for 10 seconds keeps the option shown.
+# The zip ships one kernel plus one DTB blob per GPU table.
+gpu=843
+ui_print " GPU max clock: VolUp = change, VolDown = OK"
+ui_print " 843 = fastest, stock OC voltage"
+ui_print " 820/805 = lower max clock, undervolted"
+ui_print " 710 = stock max clock, undervolted"
+ui_print " > ${gpu}MHz"
+gpu_t=0
+while [ "$gpu_t" -lt 10 ]; do
+  gpu_ev=$(timeout 1 getevent -l 2>/dev/null | grep -m1 -E 'KEY_VOLUME(UP|DOWN) +DOWN' || true)
+  case "$gpu_ev" in
+    *KEY_VOLUMEUP*)
+      case $gpu in 843) gpu=820 ;; 820) gpu=805 ;; 805) gpu=710 ;; *) gpu=843 ;; esac
+      ui_print " > ${gpu}MHz"; gpu_t=0 ;;
+    *KEY_VOLUMEDOWN*) break ;;
+    *) gpu_t=$((gpu_t + 1)) ;;
+  esac
+done
+ui_print " GPU ${gpu}MHz selected"
+ui_print "--------------------------------------------------------"
+cat kernel/Image.gz "dtb/$gpu" > Image.gz-dtb || abort "Failed to build kernel image"
 
 dump_boot
 write_boot

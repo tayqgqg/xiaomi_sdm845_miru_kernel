@@ -2,7 +2,7 @@
 """Split Image.gz-dtb into the kernel plus one DTB blob per refresh rate."""
 import pathlib, struct, subprocess, sys, tempfile, zlib
 
-RATES = (60, 63, 65, 67, 69)
+RATES = (60, 70, 80, 90, 100)
 PANELS = ("tianma_fhd_nt36672a", "ebbg_fhd_ft8719")
 
 image, out, tag = sys.argv[1:]
@@ -16,7 +16,8 @@ size = len(data) - len(dec.unused_data)
 out = pathlib.Path(out)
 (out / "kernel").mkdir(parents=True, exist_ok=True)
 (out / "dtb").mkdir(exist_ok=True)
-(out / "kernel" / tag).write_bytes(data[:size])
+if not (out / "kernel" / "Image.gz").exists():
+    (out / "kernel" / "Image.gz").write_bytes(data[:size])
 
 dtbs, pos = [], size
 while pos < len(data):

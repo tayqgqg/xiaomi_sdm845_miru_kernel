@@ -40,21 +40,20 @@ for variant in DYNAMIC NSE SE; do
     esac
     [ -z "$fstab" ] || patch -p1 < "$fstab"
     rm -rf pack && cp -r AnyKernel3 pack
-    dtb_image pack/Image.gz-dtb-oc
-    echo '#include "dt-variants/gpu-normal.dtsi"' > "$GPU"
-    dtb_image pack/Image.gz-dtb
-    cp /tmp/gpu-variant.orig "$GPU"
-    for img in pack/Image.gz-dtb pack/Image.gz-dtb-oc; do
-        python3 scripts/check_device_dtb.py "$img" beryllium "${variant,,}"
+    for gpu in 710 805 905 1000; do
+        table=$gpu
+        [ $gpu != 710 ] || table=normal
+        echo "#include \"dt-variants/gpu-$table.dtsi\"" > "$GPU"
+        dtb_image pack/Image.gz-dtb-$gpu
     done
+    cp /tmp/gpu-variant.orig "$GPU"
     [ -z "$fstab" ] || patch -p1 -R < "$fstab"
 
-    # Split each GPU image; the installer joins it with the chosen refresh rate.
-    for gpu in oc normal; do
-        img=pack/Image.gz-dtb
-        [ $gpu = normal ] || img=$img-oc
-        python3 scripts/make_refresh_dtbs.py $img pack $gpu
-        rm $img
+    # One shared kernel plus one DTB blob per GPU table and refresh rate.
+    for gpu in 710 805 905 1000; do
+        python3 scripts/check_device_dtb.py pack/Image.gz-dtb-$gpu beryllium "${variant,,}"
+        python3 scripts/make_refresh_dtbs.py pack/Image.gz-dtb-$gpu pack $gpu
+        rm pack/Image.gz-dtb-$gpu
     done
 
     sed -e "s/__VARIANT__/$variant/g" -e "s/__BUILD_DATE__/$(date -u +%d.%m.%Y)/g" \

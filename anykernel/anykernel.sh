@@ -154,7 +154,8 @@ ui_print "--------------------------------------------------------"
 # silently to the Normal default -- safe failure direction, no hang, and
 # the printed choice line below shows what was actually flashed.
 gpu_choice_ui() { ui_print " $1"; }
-if [ -f Image.gz-dtb-oc ]; then
+gpu=oc
+if [ -f kernel/oc ]; then
   gpu_choice_ui "--------------------------------------------------------"
   gpu_choice_ui " VolUp          OC     843MHz"
   gpu_choice_ui " VolDown        Normal 710MHz"
@@ -172,13 +173,34 @@ if [ -f Image.gz-dtb-oc ]; then
     gpu_t=$((gpu_t + 1))
   done
   if [ "$gpu_choice" = "normal" ]; then
+    gpu=normal
     gpu_choice_ui " GPU Normal selected (710MHz)"
   else
-    mv -f Image.gz-dtb-oc Image.gz-dtb
     gpu_choice_ui " GPU OC selected (843MHz)"
   fi
   gpu_choice_ui "--------------------------------------------------------"
 fi
+
+# Refresh rate prompt: VolUp moves to the next rate, VolDown confirms.
+# No key for 10 seconds keeps the rate shown (60Hz if nothing was pressed).
+hz=60
+ui_print " Refresh rate: VolUp = change, VolDown = OK"
+ui_print " Above 60Hz is an overclock, at your own risk"
+ui_print " > ${hz}Hz"
+hz_t=0
+sleep 1
+while [ "$hz_t" -lt 10 ]; do
+  hz_ev=$(timeout 1 getevent -l 2>/dev/null | grep -m1 -E 'KEY_VOLUME(UP|DOWN) +DOWN' || true)
+  case "$hz_ev" in
+    *KEY_VOLUMEUP*)
+      case $hz in 60) hz=63 ;; 63) hz=65 ;; 65) hz=67 ;; 67) hz=69 ;; *) hz=60 ;; esac
+      ui_print " > ${hz}Hz"; hz_t=0 ;;
+    *KEY_VOLUMEDOWN*) break ;;
+    *) hz_t=$((hz_t + 1)) ;;
+  esac
+done
+ui_print " Refresh rate ${hz}Hz selected"
+cat "kernel/$gpu" "dtb/$gpu-$hz" > Image.gz-dtb || abort "Failed to build kernel image"
 
 dump_boot
 write_boot

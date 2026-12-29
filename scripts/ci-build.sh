@@ -49,6 +49,14 @@ for variant in DYNAMIC NSE SE; do
     done
     [ -z "$fstab" ] || patch -p1 -R < "$fstab"
 
+    # Image.gz is the same file in front of both GPU images.
+    for gpu in oc normal; do
+        img=pack/Image.gz-dtb
+        [ $gpu = normal ] || img=$img-oc
+        python3 scripts/make_refresh_dtbs.py $img out/arch/arm64/boot/Image.gz pack $gpu
+        rm $img
+    done
+
     sed -e "s/__VARIANT__/$variant/g" -e "s/__BUILD_DATE__/$(date -u +%d.%m.%Y)/g" \
         -e "s/^kernel.string=.*/kernel.string=Ibuprofen Kernel for beryllium - $variant/" \
         anykernel/anykernel.sh > pack/anykernel.sh

@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Split Image.gz-dtb into the kernel plus one DTB blob per refresh rate."""
-import pathlib, struct, subprocess, sys, tempfile
+import pathlib, struct, subprocess, sys, tempfile, zlib
 
 RATES = (60, 63, 65, 67, 69)
 PANELS = ("tianma_fhd_nt36672a", "ebbg_fhd_ft8719")
 
-image, gz, out, tag = sys.argv[1:]
+image, out, tag = sys.argv[1:]
 data = pathlib.Path(image).read_bytes()
-size = pathlib.Path(gz).stat().st_size
+# The kernel is relinked between the two GPU builds, so find where this image's
+# own gzip stream ends instead of trusting the size of the last Image.gz.
+dec = zlib.decompressobj(31)
+dec.decompress(data)
+assert dec.eof and dec.unused_data, "no DTB after the gzip stream"
+size = len(data) - len(dec.unused_data)
 out = pathlib.Path(out)
 (out / "kernel").mkdir(parents=True, exist_ok=True)
 (out / "dtb").mkdir(exist_ok=True)

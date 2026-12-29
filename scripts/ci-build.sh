@@ -49,11 +49,11 @@ for variant in DYNAMIC NSE SE; do
     done
     [ -z "$fstab" ] || patch -p1 -R < "$fstab"
 
-    # Image.gz is the same file in front of both GPU images.
+    # Split each GPU image; the installer joins it with the chosen refresh rate.
     for gpu in oc normal; do
         img=pack/Image.gz-dtb
         [ $gpu = normal ] || img=$img-oc
-        python3 scripts/make_refresh_dtbs.py $img out/arch/arm64/boot/Image.gz pack $gpu
+        python3 scripts/make_refresh_dtbs.py $img pack $gpu
         rm $img
     done
 

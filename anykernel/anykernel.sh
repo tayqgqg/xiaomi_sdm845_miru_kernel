@@ -168,13 +168,14 @@ while [ "$hz_t" -lt 10 ]; do
   hz_ev=$(timeout 1 getevent -l 2>/dev/null | grep -m1 -E 'KEY_VOLUME(UP|DOWN) +DOWN' || true)
   case "$hz_ev" in
     *KEY_VOLUMEUP*)
-      case $hz in 60) hz=70 ;; 70) hz=80 ;; 80) hz=90 ;; 90) hz=100 ;; *) hz=60 ;; esac
-      ui_print " > ${hz}Hz"; hz_t=0 ;;
+      case $hz in 60) hz=65 ;; 65) hz=70 ;; 70) hz=80 ;; 80) hz=90 ;; 90) hz=100 ;; 100) hz=dyn ;; *) hz=60 ;; esac
+      case $hz in dyn) ui_print " > Dynamic 60/65/90Hz" ;; *) ui_print " > ${hz}Hz" ;; esac
+      hz_t=0 ;;
     *KEY_VOLUMEDOWN*) break ;;
     *) hz_t=$((hz_t + 1)) ;;
   esac
 done
-ui_print " Refresh rate ${hz}Hz selected"
+case $hz in dyn) ui_print " Refresh rate Dynamic 60/65/90Hz selected" ;; *) ui_print " Refresh rate ${hz}Hz selected" ;; esac
 ui_print "--------------------------------------------------------"
 cat kernel/Image.gz "dtb/$gpu-$hz" > Image.gz-dtb || abort "Failed to build kernel image"
 

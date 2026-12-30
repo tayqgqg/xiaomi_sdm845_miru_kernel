@@ -2,7 +2,9 @@
 """Split Image.gz-dtb into the kernel plus one DTB blob per refresh rate."""
 import pathlib, struct, subprocess, sys, tempfile, zlib
 
-RATES = (60, 70, 80, 90, 100)
+RATES = (60, 65, 70, 80, 90, 100, "dyn")
+# "dyn": panel runs at the highest rate here, the driver stretches VFP for the rest.
+DYN_RATES = (60, 65, 90)
 PANELS = ("tianma_fhd_nt36672a", "ebbg_fhd_ft8719")
 
 image, out, tag = sys.argv[1:]
@@ -36,9 +38,17 @@ with tempfile.TemporaryDirectory() as tmp:
                 node = ("/soc/qcom,mdss_dsi_%s_video/"
                         "qcom,mdss-dsi-display-timings/timing@0" % panel)
                 prop = [str(f), node, "qcom,mdss-dsi-panel-framerate"]
+                hz = max(DYN_RATES) if rate == "dyn" else rate
                 if subprocess.run(["fdtget", *prop], capture_output=True).returncode == 0:
-                    subprocess.run(["fdtput", "-t", "u", *prop, str(rate)], check=True)
+                    subprocess.run(["fdtput", "-t", "u", *prop, str(hz)], check=True)
+                    if rate == "dyn":
+                        base = [str(f), "/soc/qcom,mdss_dsi_%s_video" % panel]
+                        subprocess.run(["fdtput", *base, "qcom,mdss-dsi-pan-enable-dynamic-fps"], check=True)
+                        subprocess.run(["fdtput", "-t", "s", *base, "qcom,mdss-dsi-pan-fps-update",
+                                        "dfps_immediate_porch_mode_vfp"], check=True)
+                        subprocess.run(["fdtput", "-t", "u", *base, "qcom,dsi-supported-dfps-list",
+                                        *map(str, DYN_RATES)], check=True)
                     hits.add(panel)
             blob += f.read_bytes()
         assert hits == set(PANELS), "panel node missing: %s" % hits
-        (out / "dtb" / ("%s-%d" % (tag, rate))).write_bytes(blob)
+        (out / "dtb" / ("%s-%s" % (tag, rate))).write_bytes(blob)
